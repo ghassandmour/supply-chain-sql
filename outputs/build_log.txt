@@ -1,0 +1,20 @@
+loaded 99,441 orders, 112,650 item lines, 99,441 customer rows
+customer_id distinct values       : 99,441
+customer_unique_id distinct values: 96,096
+dim_customer: 96,096 people, 2,997 of them repeat buyers (3.12%)
+dim_product: 32,951 products, 623 without a category translation
+fact_order: 99,441 orders, 96,478 delivered
+  median delivery time        : 10.2 days
+  median estimate variance    : 11.9 days early
+  late against the estimate   : 7,826 (8.11%)
+fact_order_item: 112,650 lines across 98,666 orders (1.14 lines per order)
+fact_review: 99,224 reviews, mean score 4.09
+  loaded dim_customer          96,096 rows
+  loaded dim_product           32,951 rows
+  loaded dim_seller             3,095 rows
+  loaded fact_order            99,441 rows
+  loaded fact_order_item      112,650 rows
+  loaded fact_payment         103,886 rows
+  loaded fact_review           99,224 rows
+orphan item lines (no parent order): 0
+warehouse written to data/olist.db (118.5 MB)

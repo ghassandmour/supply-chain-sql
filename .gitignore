@@ -1,0 +1,10 @@
+# raw extracts are redistributed from Kaggle, not committed
+data/raw/*.csv
+*.zip
+
+# notebook noise
+.ipynb_checkpoints/
+*.backup.ipynb
+__pycache__/
+
+.DS_Store
