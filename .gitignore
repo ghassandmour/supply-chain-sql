@@ -5,6 +5,7 @@ data/raw/*.csv
 # notebook noise
 .ipynb_checkpoints/
 *.backup.ipynb
+*.prev.ipynb
 __pycache__/
 
 .DS_Store
