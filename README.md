@@ -42,7 +42,9 @@ Meanwhile the 8% that still miss cost 1.73 points each. The buffer is being spen
 
 ![Late deliveries by month](charts/late_rate_by_month.png)
 
-The late rate sits between 3% and 5% for most of 2017, then spikes to 14.3% in November 2017 and 21.4% in March 2018. This is a capacity problem under peak load, not a broken process. A network that delivers 96% on time in June is not structurally incapable — it is under-resourced in November.
+The late rate sits between 3% and 5% for most of 2017, then spikes to 14.3% in November 2017 and 21.4% in March 2018. Those two episodes account for most of the lateness in the dataset.
+
+November fits an obvious explanation: peak season volume against fixed capacity. The February–March 2018 episode is larger and does not, which is worth being straightforward about — it would need either an operations team or carrier-level data to explain. A network delivering 96% on time in June is not structurally incapable, so the question is what changed in those specific months rather than whether the process works.
 
 ---
 
