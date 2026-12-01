@@ -1,109 +1,174 @@
-import sys, os, sqlite3
+# Charts for the README. Same code and the same style as the notebook, so the two agree.
+# Run from the repo root, after build_warehouse.py:  py -3.13 src/charts.py
+
+import sqlite3
+
 import pandas as pd
-import matplotlib.pyplot as plt
-from matplotlib.ticker import FuncFormatter
+from plotnine import *
 
-sys.path.insert(0, os.path.dirname(__file__))
-from viz_style import apply, finish, SEQ, CAT, GRAY_RULE, GRAY_NOTE, INK
-
-apply()
 con = sqlite3.connect("data/olist.db")
 q = lambda s: pd.read_sql_query(s, con)
 
-# ── chart 1: the lateness threshold ─────────────────────────────────────────
-d = q("""
+
+# Chart 1 - the promise against what delivery actually takes
+promise_rows = q(
+    """
+SELECT AVG(delivery_days) AS delivered,
+       AVG(delivery_days + estimate_variance_days) AS promised
+FROM vw_delivery_performance
+"""
+)
+
+promise = pd.DataFrame(
+    {
+        "measure": ["What delivery actually takes", "What the customer is promised"],
+        "days": [promise_rows["delivered"].iloc[0], promise_rows["promised"].iloc[0]],
+    }
+)
+promise["day_label"] = promise["days"].round(1).astype(str) + " days"
+
+p1 = (
+    ggplot(promise, aes(x="measure", y="days"))
+    + geom_col(fill="#4b4de6", width=0.5)
+    + geom_text(aes(label="day_label"), nudge_y=0.7, size=11)
+    + theme_tufte()
+    + labs(
+        title="Delivery Promise Against Actual Delivery \nThe Promise Is Roughly Double What Delivery Takes",
+        x="",
+        y="Days from Purchase",
+        caption="Data :olist.db ",
+    )
+    + theme(figure_size=(12, 7))
+)
+p1.save("charts/promise_vs_actual.png", dpi=150, verbose=False)
+
+
+# Chart 2 - the lateness threshold
+lateness = q(
+    """
 SELECT CASE
-         WHEN estimate_variance_days >= 0   THEN 'On time'
-         WHEN estimate_variance_days >= -3  THEN '1-3 days'
-         WHEN estimate_variance_days >= -7  THEN '4-7 days'
-         WHEN estimate_variance_days >= -14 THEN '8-14 days'
-         ELSE '15+ days' END AS lateness,
+         WHEN d.estimate_variance_days >= 0   THEN 'On time'
+         WHEN d.estimate_variance_days >= -3  THEN '1-3 days late'
+         WHEN d.estimate_variance_days >= -7  THEN '4-7 days late'
+         WHEN d.estimate_variance_days >= -14 THEN '8-14 days late'
+         ELSE '15+ days late' END AS lateness,
        COUNT(*) AS orders,
-       100.0*AVG(CASE WHEN r.review_score<=2 THEN 1.0 ELSE 0 END) AS pct_bad,
-       MIN(estimate_variance_days) AS srt
-FROM vw_delivery_performance d JOIN fact_review r ON r.order_id = d.order_id
-GROUP BY 1 ORDER BY srt DESC""")
+       100.0 * AVG(CASE WHEN r.review_score <= 2 THEN 1.0 ELSE 0 END) AS pct_bad,
+       MIN(d.estimate_variance_days) AS sort_key
+FROM vw_delivery_performance d
+JOIN fact_review r ON r.order_id = d.order_id
+GROUP BY 1
+ORDER BY sort_key DESC
+"""
+)
 
-fig, ax = plt.subplots(figsize=(10, 5.8))
-colors = [SEQ[0]] + [SEQ[1]] + [CAT[1]] * 3
-bars = ax.bar(d.lateness, d.pct_bad, width=.5, color=colors, zorder=3)
-for b, v in zip(bars, d.pct_bad):
-    ax.text(b.get_x() + b.get_width()/2, v + 1.8, f"{v:.0f}%",
-            ha="center", color=INK, fontsize=13)
+lateness_order = [
+    "On time",
+    "1-3 days late",
+    "4-7 days late",
+    "8-14 days late",
+    "15+ days late",
+]
+lateness["lateness"] = pd.Categorical(
+    lateness["lateness"], categories=lateness_order, ordered=True
+)
+lateness["bad_label"] = lateness["pct_bad"].round(0).astype(int).astype(str) + "%"
 
-ax.axvline(1.5, color=GRAY_RULE, lw=1.6, ls="--", zorder=2)
-ax.annotate("Past three days late,\nthe order is lost",
-            xy=(1.52, 47), xytext=(0.12, 52), color=INK, fontsize=12,
-            arrowprops=dict(arrowstyle="-", color=GRAY_NOTE, lw=1))
+p2 = (
+    ggplot(lateness, aes(x="lateness", y="pct_bad"))
+    + geom_col(fill="#4b4de6", width=0.6)
+    + geom_vline(xintercept=2.5, linetype="dashed", color="#9c9999")
+    + geom_text(aes(label="bad_label"), nudge_y=2.2, size=11)
+    + theme_tufte()
+    + labs(
+        title="Bad Reviews by How Late the Order Was \nThree Days Late is Survivable, Four is Not",
+        x="Delivery Against the Promised Date",
+        y="Orders Rated 1 or 2 Stars",
+        caption="Data :olist.db ",
+    )
+    + scale_y_continuous(labels=lambda l: [f"{x:.0f}%" for x in l])
+    + theme(figure_size=(12, 7))
+)
+p2.save("charts/lateness_threshold.png", dpi=150, verbose=False)
 
-ax.set_ylim(0, 92)
-ax.yaxis.set_major_formatter(FuncFormatter(lambda v, p: f"{v:.0f}%"))
-ax.set_ylabel("Orders Rated 1 or 2 Stars")
-ax.set_xlabel("Delivery Against the Promised Date")
-finish(fig, ax,
-       "Bad Reviews by Delivery Lateness",
-       "Three Days Late Is Survivable. Four Is Not.",
-       source="Data : olist.db · 96,353 delivered orders with a review")
-fig.savefig("charts/lateness_threshold.png", dpi=170)
-plt.close(fig)
 
-# ── chart 2: late rate over time ────────────────────────────────────────────
-m = q("""SELECT purchase_month, orders_delivered, late_pct
-         FROM vw_monthly_kpis
-         WHERE orders_delivered >= 500 ORDER BY purchase_month""")
-m["month_start"] = pd.to_datetime(m.purchase_month + "-01")
+# Chart 3 - when the failures happen
+monthly = q(
+    """
+SELECT purchase_month, orders_delivered, late_pct
+FROM vw_monthly_kpis
+WHERE orders_delivered >= 500
+ORDER BY purchase_month
+"""
+)
+monthly["month_start"] = pd.to_datetime(monthly["purchase_month"] + "-01")
+period_avg = monthly["late_pct"].mean()
 
-fig, ax = plt.subplots(figsize=(10, 5.6))
-ax.plot(m.month_start, m.late_pct, color=SEQ[1], lw=2, zorder=3)
-ax.scatter(m.month_start, m.late_pct, color=SEQ[1], s=28, zorder=4)
+p3 = (
+    ggplot(monthly, aes(x="month_start", y="late_pct"))
+    + geom_line(color="#4b4de6", size=1)
+    + geom_point(color="#4b4de6", size=2.5)
+    + geom_hline(yintercept=period_avg, linetype="dashed", color="#9c9999")
+    + annotate(
+        "text",
+        x=monthly["month_start"].min(),
+        y=period_avg + 0.9,
+        label=f"period average {period_avg:.1f}%",
+        ha="left",
+        size=9,
+        color="#7e7d7d",
+    )
+    + theme_tufte()
+    + scale_x_date(date_labels="%b %Y", date_breaks="3 months")
+    + labs(
+        title="Share of Orders Delivered Late, by Month \nTwo Episodes Account for Most of the Damage",
+        x="Month of Purchase",
+        y="Orders Delivered Late",
+        caption="Data :olist.db ",
+    )
+    + scale_y_continuous(labels=lambda l: [f"{x:.0f}%" for x in l])
+    + theme(figure_size=(12, 7))
+)
+p3.save("charts/late_rate_by_month.png", dpi=150, verbose=False)
 
-avg = m.late_pct.mean()
-ax.axhline(avg, color=GRAY_RULE, lw=1.4, ls="--", zorder=2)
-ax.text(m.month_start.iloc[0], 0.9, f"dashed line = period average, {avg:.1f}%",
-        color=GRAY_NOTE, fontsize=11)
 
-peak = m.loc[m.late_pct.idxmax()]
-ax.annotate(f"{peak.late_pct:.0f}% in {peak.purchase_month}",
-            xy=(peak["month_start"], peak.late_pct), xytext=(peak["month_start"], peak.late_pct + 4.5),
-            ha="center", color=INK, fontsize=11.5,
-            arrowprops=dict(arrowstyle="-", color=GRAY_NOTE, lw=1))
+# Chart 4 - who absorbs the freight
+states = q(
+    """
+SELECT customer_state, orders, avg_delivery_days, freight_pct_of_value
+FROM vw_freight_by_state
+ORDER BY freight_pct_of_value DESC
+"""
+)
+states["state_label"] = (
+    states["freight_pct_of_value"].round(1).astype(str)
+    + "%   ·   "
+    + states["avg_delivery_days"].round(0).astype(int).astype(str)
+    + " days to arrive"
+)
 
-ax.set_ylim(0, 26)
-ax.yaxis.set_major_formatter(FuncFormatter(lambda v, p: f"{v:.0f}%"))
-ax.set_ylabel("Orders Delivered Late")
-ax.set_xlabel("Month of Purchase")
-finish(fig, ax,
-       "Late Deliveries by Month",
-       "Failures Cluster in Peak Season, Not Across the Year",
-       source="Data : olist.db · months with 500+ delivered orders")
-fig.savefig("charts/late_rate_by_month.png", dpi=170)
-plt.close(fig)
-
-# ── chart 3: freight burden by state ────────────────────────────────────────
-f = q("""SELECT customer_state, freight_pct_of_value, avg_delivery_days, orders
-         FROM vw_freight_by_state ORDER BY freight_pct_of_value DESC""")
-
-fig, ax = plt.subplots(figsize=(10, 5.8))
-ax.scatter(f.avg_delivery_days, f.freight_pct_of_value,
-           s=f.orders.clip(upper=12000) / 90 + 25,
-           color=SEQ[1], alpha=.7, edgecolors="white", linewidths=.6, zorder=3)
-
-for st in ["SP", "RJ", "MA", "AM", "RO"]:
-    r = f[f.customer_state == st]
-    if len(r):
-        ax.annotate(st, xy=(r.avg_delivery_days.iloc[0], r.freight_pct_of_value.iloc[0]),
-                    xytext=(6, 5), textcoords="offset points",
-                    color=INK, fontsize=11.5)
-
-ax.yaxis.set_major_formatter(FuncFormatter(lambda v, p: f"{v:.0f}%"))
-ax.set_ylabel("Freight as a Share of Item Value")
-ax.set_xlabel("Average Delivery Time (days)")
-finish(fig, ax,
-       "Freight Burden and Delivery Time by State",
-       "Remote States Wait Longer and Pay Nearly Twice the Freight Share",
-       source="Data : olist.db · states with 100+ delivered orders · bubble size = order volume")
-fig.savefig("charts/freight_by_state.png", dpi=170)
-plt.close(fig)
+p4 = (
+    ggplot(
+        states,
+        aes(x="reorder(customer_state, freight_pct_of_value)", y="freight_pct_of_value"),
+    )
+    + geom_col(fill="#4b4de6", width=0.65)
+    + geom_text(aes(label="state_label"), nudge_y=5.2, size=9)
+    + coord_flip()
+    + theme_tufte()
+    + labs(
+        title="Freight Burden by Customer State \nRemote States Pay Nearly Twice the Freight Share and Wait Longer",
+        x="Customer State",
+        y="Freight as a Share of Item Value",
+        caption="Data :olist.db ",
+    )
+    + scale_y_continuous(labels=lambda l: [f"{x:.0f}%" for x in l], limits=(0, 36))
+    + theme(figure_size=(12, 10))
+)
+p4.save("charts/freight_by_state.png", dpi=150, verbose=False)
 
 con.close()
-print("3 charts written")
+print("wrote charts/promise_vs_actual.png")
+print("wrote charts/lateness_threshold.png")
+print("wrote charts/late_rate_by_month.png")
+print("wrote charts/freight_by_state.png")

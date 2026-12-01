@@ -2,6 +2,9 @@
 data/raw/*.csv
 *.zip
 
+# the warehouse is built by src/build_warehouse.py, not committed
+data/*.db
+
 # notebook noise
 .ipynb_checkpoints/
 *.backup.ipynb

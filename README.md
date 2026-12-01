@@ -30,7 +30,9 @@ Overall, a late order is **5.85x** more likely to draw a one- or two-star review
 
 ## The promise is padded, and it isn't protecting them
 
-Average delivery takes **12.6 days**. The average promise is **23.7 days** — nearly double.
+![Delivery promise against actual delivery](charts/promise_vs_actual.png)
+
+Average delivery takes **12.6 days**. The average promise is **23.7 days** — nearly double. The on-time rate is not measuring punctuality so much as the size of the buffer.
 
 That padding is what produces the flattering 92% on-time rate. But the data shows it buys very little: orders arriving 10+ days early score 4.32, against 4.24 for orders landing within 10 days of the promise. **An 11-day buffer is worth 0.08 review points.**
 
@@ -40,7 +42,7 @@ Meanwhile the 8% that still miss cost 1.73 points each. The buffer is being spen
 
 ## Failures are seasonal, not structural
 
-![Late deliveries by month](charts/late_rate_by_month.png)
+![Share of orders delivered late by month](charts/late_rate_by_month.png)
 
 The late rate sits between 3% and 5% for most of 2017, then spikes to 14.3% in November 2017 and 21.4% in March 2018. Those two episodes account for most of the lateness in the dataset.
 
@@ -50,7 +52,7 @@ November fits an obvious explanation: peak season volume against fixed capacity.
 
 ## Freight burden falls unevenly
 
-![Freight burden by state](charts/freight_by_state.png)
+![Freight burden by customer state](charts/freight_by_state.png)
 
 | State | Freight as % of item value | Avg delivery |
 |---|---|---|
@@ -111,7 +113,7 @@ Handled at load, documented in the exploration notebook:
 ```bash
 pip install -r requirements.txt
 python src/build_warehouse.py     # builds data/olist.db
-python src/charts.py              # regenerates the charts
+python src/charts.py              # regenerates the four charts
 ```
 
 The raw CSVs are not committed. Download the
@@ -122,7 +124,7 @@ and unzip into `data/raw/`.
 
 ## Stack
 
-SQL (SQLite) · Python · pandas · matplotlib
+SQL (SQLite) · Python · pandas · plotnine
 
 ---
 

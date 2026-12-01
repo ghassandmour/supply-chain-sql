@@ -13,6 +13,7 @@ import pandas as pd
 RAW = Path("data/raw")
 DB = Path("data/olist.db")
 SCHEMA = Path("sql/schema.sql")
+VIEWS = Path("sql/kpi_views.sql")
 
 log = []
 def note(msg):
@@ -175,6 +176,14 @@ orphans = con.execute("""
     LEFT JOIN fact_order o ON o.order_id = i.order_id
     WHERE o.order_id IS NULL""").fetchone()[0]
 note(f"orphan item lines (no parent order): {orphans}")
+
+# the KPI layer sits on top of the loaded tables, so it is created last
+con.executescript(VIEWS.read_text())
+con.commit()
+
+views = [r[0] for r in con.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'view' ORDER BY name")]
+note(f"KPI views created: {', '.join(views)}")
 
 con.close()
 note(f"warehouse written to {DB} ({DB.stat().st_size/1e6:.1f} MB)")
